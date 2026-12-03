@@ -1,11 +1,8 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import type { AgentAdapter, RunContext } from './types';
 import type { AgentEvent, ModelOption, TokenUsage } from '../../shared/types';
-import { resolveExecutable } from './spawn';
+import { resolveExecutable, execCommand } from './spawn';
 import { streamProcess } from './stream';
 
-const execFileAsync = promisify(execFile);
 
 /**
  * opencode 适配器。
@@ -23,7 +20,7 @@ export class OpencodeAdapter implements AgentAdapter {
     this.exe = exe;
     if (!exe) return { available: false, error: 'opencode 未安装或不在 PATH 中' };
     try {
-      const { stdout } = await execFileAsync(exe, ['--version'], { timeout: 20000 });
+      const { stdout } = await execCommand(exe, ['--version'], { timeout: 20000 });
       return { available: true, path: exe, version: stdout.trim() };
     } catch (err) {
       return { available: false, path: exe, error: (err as Error).message };
@@ -34,7 +31,7 @@ export class OpencodeAdapter implements AgentAdapter {
     const exe = this.exe ?? resolveExecutable('opencode');
     if (!exe) return [];
     try {
-      const { stdout } = await execFileAsync(exe, ['models'], { timeout: 30000 });
+      const { stdout } = await execCommand(exe, ['models'], { timeout: 30000 });
       return stdout
         .split(/\r?\n/)
         .map((l) => l.trim())

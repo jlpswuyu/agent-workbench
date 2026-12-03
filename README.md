@@ -10,6 +10,7 @@
 - **实时日志流** —— 能看到 agent 在做什么，工具调用、思考、输出逐条流式呈现
 - **结果审阅 diff** —— 任务结束后直接看改了什么，满意就一键合并回主分支
 - **模型选择与用量可见** —— 每个任务可选不同模型，token 和花费实时统计
+- **任务记录持久化** —— 关掉应用再打开，历史任务、日志、用量都还在
 
 风格：专业科技（冷灰蓝、信息密度高、数字等宽）。
 
@@ -31,14 +32,24 @@ npm run dev        # 同时跑 vite 和 tsc watch，另开一个终端跑 npx el
 
 ### 只预览界面（不启动 Electron）
 
-有些环境跑不了 Electron 窗口（远程 / 无头 / 沙箱）。这时用浏览器看界面：
+有些环境跑不了 Electron 窗口（远程 / 无头 / 沙箱）。这时有两种方式：
+
+**静态预览**（mock 数据，看样式）：
 
 ```powershell
-npx vite build --config vite.preview.config.ts
+npm run preview
 # 打开 dist/preview/preview.html
 ```
 
-预览用 mock 数据，不会真的调用 CLI。
+**实机运行**（真实主进程 + 真实 CLI，浏览器里操作）：
+
+```powershell
+node host.js
+# 打开 http://127.0.0.1:5280/live.html
+```
+
+`host.js` 跑的是**同一套 TaskScheduler / TaskStore / 适配器**，只把 Electron 的 IPC
+换成了 HTTP。所以调度、持久化、状态流转都是真的，界面也是同一份代码。
 
 ---
 
@@ -114,9 +125,10 @@ UI 和调度器完全不用改 —— 它们只认 `AgentEvent`，不认具体�
 node e2e-test.js       # 单任务全链路：worktree → agent → diff → 清理
 node e2e-parallel.js   # 三任务并行：验证隔离（不同 agent）
 node e2e-merge.js      # 合并闭环：审阅 → 合并 → 验证文件真的进了主仓库
+node e2e-persist.js    # 持久化：重启恢复、中断标记、日志回读、坏文件容错
 ```
 
-三个都需要一个测试仓库 `.wb-test-repo`（在上一层目录），可以先建：
+前三个需要一个测试仓库 `.wb-test-repo`（在上一层目录），可以先建：
 
 ```powershell
 cd ..
@@ -133,7 +145,25 @@ git add -A; git commit -m initial
 - **Electron 窗口在部分环境起不来**。如果 `electron --version` 都无输出，通常是缺图形会话或被策略拦截；改用上面的「只预览界面」。
 - `ELECTRON_RUN_AS_NODE` 环境变量如果被设成 `1`，Electron 会退化成纯 Node 模式，`app` 为 undefined。`npm start` 已经处理了，手动启动时记得清掉：`Remove-Item Env:ELECTRON_RUN_AS_NODE`
 - 合并时如果主仓库有未提交改动会被拒绝（避免弄丢你的工作），需要先提交或 stash
-- 任务记录只在内存里，应用重启后不保留（worktree 和分支不会自动清理）
+- 关掉应用时仍在运行的任务，重启后会标记为「已中断」，worktree 和改动会保留，需要你手动审阅或清理
+- 日志持久化只保留每个任务最后 2000 条事件（更早的会被裁掉，避免磁盘无限增长）
+
+---
+
+## 数据存在哪
+
+任务记录存在 Electron 的 userData 目录：
+
+```
+%APPDATA%\agent-workbench\tasks\
+├── index.json        所有任务元数据
+└── <taskId>.jsonl    每个任务的事件流（一行一条）
+```
+
+- 元数据用「写临时文件再 rename」原子替换，写到一半崩溃不会留下坏 JSON
+- 事件用 JSONL 追加写，天然抗崩溃（最多丢最后半行），读取时从尾部取最后 N 条
+- `index.json` 损坏时会降级成空列表而不是启动失败
+- 孤儿事件文件（index 里已没有对应任务）在启动时自动清理
 
 ---
 

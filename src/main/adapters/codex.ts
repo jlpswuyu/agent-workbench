@@ -1,12 +1,9 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import type { AgentAdapter, RunContext } from './types';
 import type { AgentEvent, ModelOption } from '../../shared/types';
-import { resolveExecutable } from './spawn';
+import { resolveExecutable, execCommand } from './spawn';
 import { streamProcess } from './stream';
 import { newEventId, now } from './util';
 
-const execFileAsync = promisify(execFile);
 
 /**
  * Codex CLI 适配器。
@@ -29,7 +26,7 @@ export class CodexAdapter implements AgentAdapter {
     this.exe = exe;
     if (!exe) return { available: false, error: 'Codex CLI 未安装或不在 PATH 中' };
     try {
-      const { stdout } = await execFileAsync(exe, ['--version'], { timeout: 20000 });
+      const { stdout } = await execCommand(exe, ['--version'], { timeout: 20000 });
       return { available: true, path: exe, version: stdout.trim() };
     } catch (err) {
       return { available: false, path: exe, error: (err as Error).message };

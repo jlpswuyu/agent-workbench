@@ -14,6 +14,13 @@ const AGENT_LABEL: Record<string, string> = {
   codex: 'Codex',
 };
 
+/** 版本号只保留纯版本部分："2.1.334 (Claude Code)" → "2.1.334" */
+function shortVersion(v?: string): string | undefined {
+  if (!v) return undefined;
+  const m = v.match(/\d+(?:\.\d+)+/);
+  return m ? m[0] : v.slice(0, 16);
+}
+
 export function Sidebar({ projects, agents, onAddProject, onReload, error }: Props) {
   return (
     <aside className="sidebar">
@@ -78,7 +85,11 @@ export function Sidebar({ projects, agents, onAddProject, onReload, error }: Pro
               <div className="agent-info">
                 <div className="agent-name">
                   {AGENT_LABEL[a.kind] ?? a.kind}
-                  {a.version && <span className="agent-ver">{a.version}</span>}
+                  {a.version && (
+                    <span className="agent-ver" title={a.version}>
+                      {shortVersion(a.version)}
+                    </span>
+                  )}
                 </div>
                 <div className="agent-models">
                   {a.available

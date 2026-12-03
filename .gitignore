@@ -21,6 +21,9 @@ npm-debug.log*
 
 # 端到端测试的临时仓库与 worktree
 .wb-test-repo/
+.wb-persist-repo/
+.wb-live-repo/
+.wb-runtime/
 .worktrees/
 
 # 编辑器与系统

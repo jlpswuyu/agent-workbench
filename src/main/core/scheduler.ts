@@ -10,6 +10,7 @@ import type {
 } from '../../shared/types';
 import { getAdapter } from '../adapters';
 import { newId } from '../adapters/util';
+import { TaskStore } from './store';
 import {
   createWorktree,
   removeWorktree,
@@ -50,11 +51,94 @@ export class TaskScheduler extends EventEmitter {
   private events = new Map<string, AgentEvent[]>();
   private controllers = new Map<string, AbortController>();
   private maxEvents: number;
+  private store: TaskStore | null;
+  /** saveTasks 的串行队列：避免并发写 index.json 互相覆盖 */
+  private saveChain: Promise<void> = Promise.resolve();
 
-  constructor(opts?: { maxEventsPerTask?: number }) {
+  constructor(opts?: { maxEventsPerTask?: number; store?: TaskStore }) {
     super();
     this.maxEvents = opts?.maxEventsPerTask ?? 5000;
+    this.store = opts?.store ?? null;
   }
+
+  /**
+   * 从磁盘恢复历史任务。
+   *
+   * 关键点：上次退出时处于 queued/preparing/running 的任务，其子进程已经没了。
+   * 不处理的话它们会永远显示「运行中」，用户以为还在干活。这里统一标记为
+   * interrupted，并保留 worktree 和改动——现场还在，用户回来后可以自己看 diff
+   * 或手动清理。
+   */
+  async hydrate(): Promise<{ restored: number; interrupted: number }> {
+    if (!this.store) return { restored: 0, interrupted: 0 };
+    await this.store.init();
+
+    const loaded = await this.store.loadTasks();
+    let interrupted = 0;
+
+    for (const task of loaded) {
+      // 旧版本可能没有这些字段，补齐以免 UI 崩
+      task.usage = { ...EMPTY_USAGE, ...(task.usage ?? {}) };
+      task.eventCount = task.eventCount ?? 0;
+
+      if (task.status === 'queued' || task.status === 'preparing' || task.status === 'running') {
+        task.status = 'interrupted';
+        task.error = '应用退出时该任务仍在运行，已被中断';
+        task.finishedAt = task.finishedAt ?? Date.now();
+        if (task.startedAt) {
+          task.usage.durationMs = task.finishedAt - task.startedAt;
+        }
+        interrupted++;
+
+        // 中断任务的改动从未统计过（那条路径只在正常收尾时走）。
+        // 这里补算一次，否则用户看到「0 个文件改动」，会误以为 agent 什么都没干，
+        // 而实际上 worktree 里可能已经有改动了。
+        if (task.worktreePath && task.baseBranch) {
+          try {
+            task.changes = await diffStat(task.worktreePath, task.baseBranch);
+          } catch {
+            task.changes = task.changes ?? [];
+          }
+        }
+      }
+
+      this.tasks.set(task.id, task);
+    }
+
+    // 清理没有对应任务记录的孤儿事件文件
+    await this.store.pruneOrphans(new Set(this.tasks.keys()));
+
+    if (interrupted > 0) {
+      await this.persist();
+    }
+    return { restored: loaded.length, interrupted };
+  }
+
+  /** 把当前所有任务元数据写盘（串行化，避免并发覆盖）。 */
+  private persist(): Promise<void> {
+    if (!this.store) return Promise.resolve();
+    const store = this.store;
+
+    this.saveChain = this.saveChain
+      .then(() => store.saveTasks(this.list()))
+      .catch(() => {
+        // 持久化失败不能影响主流程，最坏是丢历史
+      });
+    return this.saveChain;
+  }
+
+  /** 节流版 persist：事件密集时别每帧都写盘。 */
+  private persistSoon() {
+    if (this.persistTimer != null) return;
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null;
+      void this.persist();
+    }, 1000);
+    // 不阻止进程退出
+    this.persistTimer.unref?.();
+  }
+
+  private persistTimer: NodeJS.Timeout | null = null;
 
   list(): Task[] {
     return [...this.tasks.values()].sort((a, b) => b.createdAt - a.createdAt);
@@ -66,6 +150,22 @@ export class TaskScheduler extends EventEmitter {
 
   getEvents(taskId: string): AgentEvent[] {
     return this.events.get(taskId) ?? [];
+  }
+
+  /**
+   * 读取任务事件。
+   *
+   * 重启后恢复的历史任务在内存里没有事件（只在磁盘上），这时回退到读文件，
+   * 并把结果放进内存缓存，避免反复读盘。
+   */
+  async getEventsWithHistory(taskId: string): Promise<AgentEvent[]> {
+    const mem = this.events.get(taskId);
+    if (mem && mem.length > 0) return mem;
+
+    if (!this.store) return mem ?? [];
+    const fromDisk = await this.store.loadEvents(taskId, this.maxEvents);
+    this.events.set(taskId, fromDisk);
+    return fromDisk;
   }
 
   private emitTask(task: Task) {
@@ -82,11 +182,15 @@ export class TaskScheduler extends EventEmitter {
       }
     }
 
+    // 落盘：事件逐条追加，不阻塞主流程
+    void this.store?.appendEvent(ev);
+
     if (ev.type === 'usage' && ev.usage) {
       const task = this.tasks.get(ev.taskId);
       if (task) {
         this.applyUsage(task, ev.usage);
         this.emitTask(task);
+        this.persistSoon();
       }
     }
 
@@ -123,6 +227,7 @@ export class TaskScheduler extends EventEmitter {
     this.tasks.set(id, task);
     this.events.set(id, []);
     this.emitTask(task);
+    void this.persist();
 
     // 异步启动，不阻塞 IPC 返回
     void this.start(task, input);
@@ -138,6 +243,7 @@ export class TaskScheduler extends EventEmitter {
       // ---- 1. 准备执行目录 ----
       task.status = 'preparing';
       this.emitTask(task);
+      void this.persist();
 
       let cwd = task.projectPath;
       const gitOk = await isGitRepo(task.projectPath);
@@ -165,6 +271,7 @@ export class TaskScheduler extends EventEmitter {
       // ---- 2. 启动 CLI ----
       task.status = 'running';
       this.emitTask(task);
+      void this.persist();
 
       const adapter = getAdapter(task.agent);
       const stream = adapter.run(
@@ -223,6 +330,12 @@ export class TaskScheduler extends EventEmitter {
       task.exitCode = controller.signal.aborted ? -1 : 0;
       this.controllers.delete(task.id);
       this.emitTask(task);
+
+      // 任务结束时做最终落盘，并裁掉过老的事件，避免磁盘无限增长
+      await this.persist();
+      if (this.store) {
+        await this.store.compactEvents(task.id, 2000);
+      }
     }
   }
 
@@ -238,6 +351,7 @@ export class TaskScheduler extends EventEmitter {
     } else {
       task.status = 'cancelled';
       this.emitTask(task);
+      void this.persist();
     }
   }
 
@@ -261,6 +375,8 @@ export class TaskScheduler extends EventEmitter {
     this.tasks.delete(id);
     this.events.delete(id);
     this.emit('task-removed', id);
+    void this.persist();
+    void this.store?.deleteTask(id);
   }
 
   async getDiff(id: string): Promise<DiffResult> {
@@ -304,6 +420,7 @@ export class TaskScheduler extends EventEmitter {
     if (result.ok) {
       task.status = 'merged';
       this.emitTask(task);
+      void this.persist();
     }
     return result;
   }
