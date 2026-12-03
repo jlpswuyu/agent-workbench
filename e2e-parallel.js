@@ -98,9 +98,12 @@ async function main() {
     console.log('');
   }
 
-  // 主仓库必须干净
-  const rootFiles = fs.readdirSync(REPO).filter((f) => f.endsWith('.txt'));
-  console.log(`主仓库根目录的 .txt: ${rootFiles.join(', ') || '（无，正确）'}`);
+  // 主仓库必须干净：不允许出现本次运行新建的文件。
+  // 注意：仓库里可能已有历史文件（比如上一轮 merge 测试合进来的 merged.txt），
+  // 那属于仓库既有内容，不是被本次任务污染，不能算失败。
+  const OWN_FILES = ['alpha.txt', 'beta.txt', 'gamma.txt'];
+  const rootFiles = fs.readdirSync(REPO).filter((f) => OWN_FILES.includes(f));
+  console.log(`主仓库根目录的本次产物: ${rootFiles.join(', ') || '（无，正确）'}`);
   if (rootFiles.length > 0) {
     console.log('✕ 主仓库被污染了');
     allOk = false;
