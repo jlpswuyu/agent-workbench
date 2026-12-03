@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron';
 import path from 'node:path';
+import fs from 'node:fs';
 import type {
   AgentInfo,
   AgentKind,
@@ -13,8 +14,12 @@ import { TaskStore } from './core/store';
 import { allAdapters, getAdapter } from './adapters';
 import { isGitRepo, currentBranch } from './core/git';
 
-const isDev = !app.isPackaged;
-const DEV_URL = process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:5273';
+/**
+ * 只有在明确设置 VITE_DEV_SERVER_URL 时才走开发服务器（npm run dev 会设）。
+ * 默认（npm start）加载打包好的本地文件。
+ */
+const DEV_URL = process.env.VITE_DEV_SERVER_URL || undefined;
+const DEV_ENABLED = Boolean(DEV_URL);
 
 let mainWindow: BrowserWindow | null = null;
 let scheduler: TaskScheduler;
@@ -39,12 +44,35 @@ function createWindow() {
     },
   });
 
-  if (isDev) {
+  // 注意：不能用 `!app.isPackaged` 判断是否走开发服务器。
+  // `npm start` 是生产构建，但此时 app.isPackaged 仍是 false，
+  // 会去连一个没启动的 Vite 服务器，结果窗口显示 chrome-error://。
+  // 正确的信号是「主进程有没有被要求连开发服务器」，由 npm run dev 设置。
+  if (DEV_URL) {
     void mainWindow.loadURL(DEV_URL);
     mainWindow.webContents.openDevTools({ mode: 'detach' });
   } else {
-    void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+    const indexHtml = path.join(__dirname, '../renderer/index.html');
+    if (!fs.existsSync(indexHtml)) {
+      dialog.showErrorBox(
+        '前端资源缺失',
+        `找不到 ${indexHtml}\n\n请先运行 npm run build 生成前端资源。`
+      );
+      return;
+    }
+    void mainWindow.loadFile(indexHtml);
   }
+
+  // 加载失败时给出可见提示，而不是让用户对着空白窗口
+  mainWindow.webContents.on('did-fail-load', (_e, code, desc, url) => {
+    console.error(`[workbench] 页面加载失败 ${code} ${desc} ${url}`);
+    if (!DEV_ENABLED) {
+      dialog.showErrorBox(
+        '页面加载失败',
+        `${desc} (${code})\n${url}\n\n如果是开发模式，请确认 Vite 服务器已启动。`
+      );
+    }
+  });
 
   mainWindow.on('closed', () => {
     mainWindow = null;

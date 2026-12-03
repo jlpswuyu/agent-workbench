@@ -7,9 +7,10 @@
   "license": "MIT",
   "private": true,
   "scripts": {
-    "dev": "concurrently -k \"npm:dev:renderer\" \"npm:dev:main\"",
+    "dev": "npm run build:main && concurrently -k \"npm:dev:renderer\" \"npm:dev:main\" \"npm:dev:electron\"",
     "dev:renderer": "vite",
     "dev:main": "tsc -p tsconfig.main.json --watch",
+    "dev:electron": "node scripts/dev-electron.js",
     "start": "npm run build && node scripts/launch.js",
     "preview": "vite build --config vite.preview.config.ts",
     "e2e": "node e2e-test.js && node e2e-parallel.js && node e2e-merge.js && node e2e-persist.js",
