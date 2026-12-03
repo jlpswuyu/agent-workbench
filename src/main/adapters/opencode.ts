@@ -1,6 +1,6 @@
 import type { AgentAdapter, RunContext } from './types';
 import type { AgentEvent, ModelOption, TokenUsage } from '../../shared/types';
-import { resolveExecutable, execCommand } from './spawn';
+import { resolveExecutable, execCommand, applyOpencodeEnv } from './spawn';
 import { streamProcess } from './stream';
 
 
@@ -20,7 +20,10 @@ export class OpencodeAdapter implements AgentAdapter {
     this.exe = exe;
     if (!exe) return { available: false, error: 'opencode 未安装或不在 PATH 中' };
     try {
-      const { stdout } = await execCommand(exe, ['--version'], { timeout: 20000 });
+      const { stdout } = await execCommand(exe, ['--version'], {
+        timeout: 20000,
+        env: applyOpencodeEnv({}),
+      });
       return { available: true, path: exe, version: stdout.trim() };
     } catch (err) {
       return { available: false, path: exe, error: (err as Error).message };
@@ -41,7 +44,11 @@ export class OpencodeAdapter implements AgentAdapter {
     if (!exe) return { models: [], error: 'opencode 不在 PATH 中' };
     try {
       // 60s：opencode 首次启动要初始化数据库，慢的机器上 token 多时可能超过 30s
-      const { stdout, stderr } = await execCommand(exe, ['models'], { timeout: 60000 });
+      // applyOpencodeEnv：绕开 $HOME/.local/share/opencode 在 Electron 下打不开的问题
+      const { stdout, stderr } = await execCommand(exe, ['models'], {
+        timeout: 60000,
+        env: applyOpencodeEnv({}),
+      });
       const models = stdout
         .split(/\r?\n/)
         .map((l) => l.trim())
@@ -86,7 +93,8 @@ export class OpencodeAdapter implements AgentAdapter {
       exe,
       args,
       cwd: ctx.cwd,
-      env: { OPENCODE_DISABLE_AUTOUPDATE: '1' },
+      // 与探测用同一套独立数据目录，避免任务执行时也撞上那个打不开的日志路径
+      env: applyOpencodeEnv({ OPENCODE_DISABLE_AUTOUPDATE: '1' }),
       signal,
       displayCmd: `opencode run --model ${ctx.model}`,
       normalize: (raw, taskId) => normalizeOpencode(raw, taskId),

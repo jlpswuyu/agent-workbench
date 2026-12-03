@@ -98,7 +98,7 @@ export function spawnCommand(
  * 清理会干扰子 CLI 的环境变量。
  *
  * Electron 主进程启动的子进程会继承一批 Electron 专属变量，其中这几个
- * 会破坏是基于 Node 的 CLI（如 opencode、claude）：
+ * 会破坏基于 Node 的 CLI（如 opencode、claude）：
  *
  *  - ELECTRON_RUN_AS_NODE：让 electron 二进制以纯 Node 模式跑，
  *    但更麻烦的是某些 CLI 的内部启动器看到它会改变行为
@@ -106,7 +106,8 @@ export function spawnCommand(
  *    导致子进程加载不属于它的模块而崩溃
  *  - ELECTRON_NO_ATTACH_CONSOLE / ELECTRON_FORCE_IS_PACKAGED 等同理
  *
- * 这里集中剔除，保证子 CLI 跑在「干净的」Node 环境里。
+ * 另外处理 $HOME/.local/share/opencode 不可写的问题（详见
+ * OPENCODE_SAFE_DATA 的注释）。
  */
 export function cleanChildEnv(extra?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, ...extra };
@@ -124,6 +125,72 @@ export function cleanChildEnv(extra?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 /**
+ * 已经存在的诊断证据：opencode 在 Electron 里以
+ *   Unknown: FileSystem.open (C:\Users\...\.local\share\opencode\log\opencode.log)
+ * 失败退出，而同一台机器的普通终端里完全正常。
+ * 我们无法在受控环境复现（Electron 在这里起不来），所以不去猜根因，
+ * 而是从行为上绕开：给子进程一套独立的数据目录，让它不再碰那个路径。
+ *
+ * 用 OPENCODE_DSH_HOME 可以覆盖默认位置。
+ */
+export function ensureOpencodeDataDir(): string | undefined {
+  if (process.env.OPENCODE_DSH_HOME) return process.env.OPENCODE_DSH_HOME;
+  try {
+    const fs = require('node:fs') as typeof import('node:fs');
+    const base =
+      process.env.APPDATA ??
+      process.env.LOCALAPPDATA ??
+      (process.env.USERPROFILE ? `${process.env.USERPROFILE}\\AppData\\Roaming` : undefined);
+    if (!base) return undefined;
+
+    const dir = `${base}\\agent-workbench\\opencode-home`;
+    for (const sub of ['data', 'config', 'cache', 'state']) {
+      fs.mkdirSync(`${dir}\\${sub}`, { recursive: true });
+    }
+
+    // 登录凭据必须带过来，否则会掉回只有免费模型的 12 个，
+    // 用户会以为「订阅没生效」。只复制一次，之后以新位置为准。
+    const authDst = `${dir}\\data\\opencode\\auth.json`;
+    if (!fs.existsSync(authDst)) {
+      const home = process.env.USERPROFILE || process.env.HOME;
+      const candidates = [
+        home ? `${home}\\.local\\share\\opencode\\auth.json` : '',
+        process.env.XDG_DATA_HOME ? `${process.env.XDG_DATA_HOME}\\opencode\\auth.json` : '',
+      ].filter(Boolean);
+
+      for (const src of candidates) {
+        try {
+          if (fs.existsSync(src)) {
+            fs.mkdirSync(require('node:path').dirname(authDst), { recursive: true });
+            fs.copyFileSync(src, authDst);
+            break;
+          }
+        } catch {
+          // 单个候选失败不影响继续尝试
+        }
+      }
+    }
+
+    return dir;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 把 XDG 变量指向独立目录；opencode 认这套变量。 */
+export function applyOpencodeEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const dir = ensureOpencodeDataDir();
+  if (!dir) return base;
+  return {
+    ...base,
+    XDG_DATA_HOME: `${dir}\\data`,
+    XDG_CONFIG_HOME: `${dir}\\config`,
+    XDG_CACHE_HOME: `${dir}\\cache`,
+    XDG_STATE_HOME: `${dir}\\state`,
+  };
+}
+
+/**
  * 执行命令并返回输出（一次性，不流式）。
  *
  * 与 spawnCommand 的区别：这个是「跑完拿结果」，用于 --version、models 这类探测。
@@ -134,12 +201,12 @@ export function cleanChildEnv(extra?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 export async function execCommand(
   exe: string,
   args: string[],
-  opts?: { cwd?: string; timeout?: number }
+  opts?: { cwd?: string; timeout?: number; env?: NodeJS.ProcessEnv }
 ): Promise<{ stdout: string; stderr: string }> {
   const lower = exe.toLowerCase();
   const isScript = lower.endsWith('.cmd') || lower.endsWith('.bat');
   const comSpec = process.env.ComSpec ?? 'cmd.exe';
-  const env = cleanChildEnv();
+  const env = cleanChildEnv(opts?.env);
 
   // 用 spawn + 手动收集，而不是 execFile：这样可以复用同一个 .cmd 处理分支
   return new Promise((resolve, reject) => {

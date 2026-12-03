@@ -18,7 +18,8 @@
     "build:main": "tsc -p tsconfig.main.json",
     "build:renderer": "vite build",
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
-    "doctor": "node scripts/doctor.js"
+    "doctor": "node scripts/doctor.js",
+    "diagnose": "node scripts/diagnose.js"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
