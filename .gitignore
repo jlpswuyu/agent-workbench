@@ -18,6 +18,10 @@ electron-stdout.log
 electron-stderr.log
 *.log
 npm-debug.log*
+t1.txt
+t1e.txt
+t2.txt
+t2e.txt
 
 # 端到端测试的临时仓库与 worktree
 .wb-test-repo/

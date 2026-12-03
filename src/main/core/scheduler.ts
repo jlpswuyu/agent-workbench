@@ -71,7 +71,16 @@ export class TaskScheduler extends EventEmitter {
    */
   async hydrate(): Promise<{ restored: number; interrupted: number }> {
     if (!this.store) return { restored: 0, interrupted: 0 };
-    await this.store.init();
+
+    // 数据目录建不出来（权限、磁盘满、路径被占用…）时不能拖垮整个应用：
+    // 退化成纯内存模式，任务照常能跑，只是关掉应用后记录会丢。
+    try {
+      await this.store.init();
+    } catch (err) {
+      console.error('[workbench] 数据目录不可用，本次以无持久化模式运行:', (err as Error).message);
+      this.store = null;
+      return { restored: 0, interrupted: 0 };
+    }
 
     const loaded = await this.store.loadTasks();
     let interrupted = 0;

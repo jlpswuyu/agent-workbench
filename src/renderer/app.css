@@ -588,7 +588,8 @@ button {
   white-space: nowrap;
 }
 
-(--muted);
+.meta-k {
+  color: var(--muted);
   font-size: var(--fs-xs);
 }
 
@@ -601,7 +602,8 @@ button {
   border-left: 2px solid var(--primary);
 }
 
-(--muted);
+.prompt-label {
+  color: var(--muted);
   font-family: var(--font-mono);
   letter-spacing: 0.06em;
   flex-shrink: 0;
@@ -652,7 +654,8 @@ button {
   border-bottom-color: var(--primary);
 }
 
-(--muted);
+.tab-count {
+  color: var(--muted);
   background: var(--surface-2);
   padding: 0 5px;
   border-radius: var(--r-sm);
@@ -708,7 +711,9 @@ button {
   color: var(--muted);
 }
 
-(--primary-ink);
+.ev-badge.tool {
+  background: color-mix(in oklab, var(--primary) 14%, transparent);
+  color: var(--primary-ink);
 }
 
 .ev-badge.result {
@@ -846,7 +851,8 @@ button {
   color: var(--danger);
 }
 
-(--muted);
+.file-list-head {
+  color: var(--muted);
   margin-bottom: var(--sp-2);
 }
 
