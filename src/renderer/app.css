@@ -497,6 +497,18 @@ button {
   overflow: hidden;
 }
 
+/* 已中断是「说明」不是「报错」，用中性的警告色 */
+.task-note {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--warning);
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 /* ---------- 任务详情 ---------- */
 .task-detail {
   flex: 1;

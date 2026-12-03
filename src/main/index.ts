@@ -9,6 +9,7 @@ import type {
 } from '../shared/types';
 import { TaskScheduler } from './core/scheduler';
 import { ConfigStore } from './core/config';
+import { TaskStore } from './core/store';
 import { allAdapters, getAdapter } from './adapters';
 import { isGitRepo, currentBranch } from './core/git';
 
@@ -149,7 +150,9 @@ function registerIpc() {
 
   ipcMain.handle('tasks:remove', async (_e, id: string) => scheduler.remove(id));
 
-  ipcMain.handle('tasks:events', async (_e, id: string) => scheduler.getEvents(id));
+  ipcMain.handle('tasks:events', async (_e, id: string) =>
+    scheduler.getEventsWithHistory(id)
+  );
 
   ipcMain.handle('tasks:diff', async (_e, id: string) => scheduler.getDiff(id));
 
@@ -177,8 +180,19 @@ app.whenReady().then(async () => {
   config = new ConfigStore(configDir);
 
   const cfg = await config.load();
-  scheduler = new TaskScheduler({ maxEventsPerTask: cfg.maxEventsPerTask });
+  const store = new TaskStore(configDir);
+  scheduler = new TaskScheduler({ maxEventsPerTask: cfg.maxEventsPerTask, store });
   wireSchedulerEvents();
+
+  // 恢复历史任务：上次退出时还在跑的会被标记为 interrupted，
+  // worktree 与改动保留，用户回来后可以自己审阅或清理
+  const restored = await scheduler.hydrate();
+  if (restored.restored > 0) {
+    console.log(
+      `[workbench] 已恢复 ${restored.restored} 个历史任务` +
+        (restored.interrupted > 0 ? `，其中 ${restored.interrupted} 个被标记为已中断` : '')
+    );
+  }
 
   registerIpc();
   createWindow();

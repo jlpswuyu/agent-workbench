@@ -12,7 +12,7 @@
     "dev:main": "tsc -p tsconfig.main.json --watch",
     "start": "npm run build && node scripts/launch.js",
     "preview": "vite build --config vite.preview.config.ts",
-    "e2e": "node e2e-test.js && node e2e-parallel.js && node e2e-merge.js",
+    "e2e": "node e2e-test.js && node e2e-parallel.js && node e2e-merge.js && node e2e-persist.js",
     "build": "npm run build:main && npm run build:renderer",
     "build:main": "tsc -p tsconfig.main.json",
     "build:renderer": "vite build",

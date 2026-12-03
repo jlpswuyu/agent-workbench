@@ -13,6 +13,7 @@ export type TaskStatus =
   | 'done'        // 正常结束
   | 'failed'      // 报错退出
   | 'cancelled'   // 用户主动取消
+  | 'interrupted' // 应用退出/崩溃时仍在运行，重启后发现
   | 'merged';     // 已合并回主分支
 
 /** agent 输出流里的一条事件，已归一化，与具体 CLI 无关。 */

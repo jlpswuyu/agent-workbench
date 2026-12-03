@@ -16,6 +16,7 @@ const STATUS_LABEL: Record<TaskStatus, string> = {
   done: '完成',
   failed: '失败',
   cancelled: '已取消',
+  interrupted: '已中断',
   merged: '已合并',
 };
 
@@ -27,6 +28,7 @@ const STATUS_CLASS: Record<TaskStatus, string> = {
   done: 'st-ok',
   failed: 'st-err',
   cancelled: 'st-idle',
+  interrupted: 'st-warn',
   merged: 'st-ok',
 };
 
@@ -97,7 +99,10 @@ export function TaskList({ tasks, selectedId, onSelect, eventsByTask }: Props) {
               )}
 
               {t.error && (
-                <div className="task-error" title={t.error}>
+                <div
+                  className={t.status === 'interrupted' ? 'task-note' : 'task-error'}
+                  title={t.error}
+                >
                   {t.error}
                 </div>
               )}
