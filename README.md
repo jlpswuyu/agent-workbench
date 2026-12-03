@@ -1,5 +1,7 @@
 # Agent Workbench
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
 一个本地优先的多 Agent 工作台。它自己不提供模型，而是**驱动你机器上已经装好并登录的 CLI**
 （opencode / Claude Code / Codex），提供 Antumi 那类工作台的核心能力：
 
@@ -132,3 +134,10 @@ git add -A; git commit -m initial
 - `ELECTRON_RUN_AS_NODE` 环境变量如果被设成 `1`，Electron 会退化成纯 Node 模式，`app` 为 undefined。`npm start` 已经处理了，手动启动时记得清掉：`Remove-Item Env:ELECTRON_RUN_AS_NODE`
 - 合并时如果主仓库有未提交改动会被拒绝（避免弄丢你的工作），需要先提交或 stash
 - 任务记录只在内存里，应用重启后不保留（worktree 和分支不会自动清理）
+
+---
+
+## 许可证
+
+[MIT](./LICENSE) © 2026 wuyu
+
