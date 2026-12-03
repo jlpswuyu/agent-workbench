@@ -1,0 +1,97 @@
+import type { AgentInfo, Project } from '../../shared/types';
+
+interface Props {
+  projects: Project[];
+  agents: AgentInfo[];
+  onAddProject: () => Promise<Project | null>;
+  onReload: () => Promise<void>;
+  error: string | null;
+}
+
+const AGENT_LABEL: Record<string, string> = {
+  opencode: 'opencode',
+  claude: 'Claude Code',
+  codex: 'Codex',
+};
+
+export function Sidebar({ projects, agents, onAddProject, onReload, error }: Props) {
+  return (
+    <aside className="sidebar">
+      <section className="sidebar-section">
+        <div className="sidebar-head">
+          <h2>项目</h2>
+          <button className="icon-btn" onClick={() => void onAddProject()} title="添加项目目录">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+
+        {projects.length === 0 ? (
+          <p className="sidebar-empty">还没有项目。点 + 添加一个目录。</p>
+        ) : (
+          <ul className="project-list">
+            {projects.map((p) => (
+              <li key={p.path} className="project-item">
+                <div className="project-name" title={p.path}>
+                  {p.name}
+                </div>
+                <div className="project-meta">
+                  {p.isGit ? (
+                    <>
+                      <span className="dot dot-ok" />
+                      {p.currentBranch ?? 'git'}
+                    </>
+                  ) : (
+                    <>
+                      <span className="dot dot-warn" />
+                      非 git 仓库
+                    </>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="sidebar-section">
+        <div className="sidebar-head">
+          <h2>Agents</h2>
+          <button className="icon-btn" onClick={() => void onReload()} title="重新检测">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+
+        <ul className="agent-list">
+          {agents.map((a) => (
+            <li key={a.kind} className={`agent-item ${a.available ? '' : 'agent-off'}`}>
+              <span className={`dot ${a.available ? 'dot-ok' : 'dot-off'}`} />
+              <div className="agent-info">
+                <div className="agent-name">
+                  {AGENT_LABEL[a.kind] ?? a.kind}
+                  {a.version && <span className="agent-ver">{a.version}</span>}
+                </div>
+                <div className="agent-models">
+                  {a.available
+                    ? `${a.models.length} 个模型可用`
+                    : a.error ?? '未检测到'}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {error && <div className="sidebar-error">{error}</div>}
+    </aside>
+  );
+}

@@ -1,0 +1,37 @@
+# 依赖
+node_modules/
+.pnpm-store/
+
+# 构建产物（由 npm run build 生成，不入库）
+dist/
+dist-preview/
+*.tsbuildinfo
+
+# Electron / 打包
+out/
+release/
+build/Release/
+*.asar
+
+# 运行时产物
+electron-stdout.log
+electron-stderr.log
+*.log
+npm-debug.log*
+
+# 端到端测试的临时仓库与 worktree
+.wb-test-repo/
+.worktrees/
+
+# 编辑器与系统
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 本地环境变量
+.env
+.env.local
+.env.*.local

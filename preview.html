@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Agent Workbench — 界面预览</title>
+    <style>
+      /* 这是纯静态预览：mock 掉 preload API，用于在浏览器里检查界面。
+         真正的应用跑在 Electron 里。 */
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // ---- mock workbench API ----
+      const now = Date.now();
+      const mockTasks = [
+        {
+          id: 'task_1',
+          title: '给 app.py 增加 farewell 函数',
+          prompt: 'Add a function `farewell(name)` to app.py that returns "bye " + name.',
+          agent: 'opencode',
+          model: 'opencode-go/glm-5.3-flash',
+          projectPath: 'C:\\projects\\demo',
+          worktreePath: 'C:\\temp\\wb\\task_1',
+          branch: 'wb/task_1',
+          baseBranch: 'main',
+          status: 'running',
+          createdAt: now - 42000,
+          startedAt: now - 40000,
+          usage: { inputTokens: 20869, outputTokens: 96, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.0021, durationMs: 0 },
+          eventCount: 6,
+          changes: [{ path: 'app.py', status: 'modified', additions: 4, deletions: 0 }],
+        },
+        {
+          id: 'task_2',
+          title: '写单元测试覆盖 greet 和 farewell',
+          prompt: 'Write pytest tests for greet and farewell in test_app.py',
+          agent: 'claude',
+          model: 'claude-haiku-5-5',
+          projectPath: 'C:\\projects\\demo',
+          worktreePath: 'C:\\temp\\wb\\task_2',
+          branch: 'wb/task_2',
+          baseBranch: 'main',
+          status: 'done',
+          createdAt: now - 180000,
+          startedAt: now - 179000,
+          finishedAt: now - 120000,
+          usage: { inputTokens: 12400, outputTokens: 2400, cacheReadTokens: 3100, cacheWriteTokens: 0, costUsd: 0.018, durationMs: 59000 },
+          eventCount: 24,
+          changes: [{ path: 'tests/test_app.py', status: 'added', additions: 42, deletions: 0 }],
+        },
+        {
+          id: 'task_3',
+          title: '重构：把字符串拼接改成 f-string',
+          prompt: 'Refactor app.py to use f-strings instead of string concatenation.',
+          agent: 'codex',
+          model: 'gpt-6-codex',
+          projectPath: 'C:\\projects\\demo',
+          status: 'failed',
+          createdAt: now - 400000,
+          startedAt: now - 399000,
+          finishedAt: now - 380000,
+          usage: { inputTokens: 3000, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0, durationMs: 19000 },
+          eventCount: 3,
+          error: 'API rate limit exceeded, please retry later',
+        },
+      ];
+
+      const mockEvents = {
+        task_1: [
+          { id: 'e1', taskId: 'task_1', ts: now - 40000, type: 'start', text: 'opencode run --model opencode-go/glm-5.3-flash' },
+          { id: 'e2', taskId: 'task_1', ts: now - 39000, type: 'text', text: "I'll add a farewell function to app.py." },
+          { id: 'e3', taskId: 'task_1', ts: now - 38000, type: 'tool', tool: 'read', detail: '{"filePath":"app.py"}' },
+          { id: 'e4', taskId: 'task_1', ts: now - 35000, type: 'tool', tool: 'edit', detail: '{"filePath":"app.py"}' },
+          { id: 'e5', taskId: 'task_1', ts: now - 30000, type: 'text', text: 'Added `farewell(name)` to app.py; `greet` is unchanged.' },
+          { id: 'e6', taskId: 'task_1', ts: now - 29000, type: 'usage', usage: { inputTokens: 20869, outputTokens: 96, costUsd: 0.0021 } },
+        ],
+        task_2: [],
+        task_3: [],
+      };
+
+      window.workbench = {
+        listProjects: async () => [
+          { id: 'p1', name: 'demo', path: 'C:\\projects\\demo', isGit: true, currentBranch: 'main' },
+        ],
+        addProject: async (p) => ({ id: p, name: 'demo', path: p, isGit: true, currentBranch: 'main' }),
+        removeProject: async () => {},
+        pickDirectory: async () => null,
+        detectAgents: async () => [
+          {
+            kind: 'opencode', available: true, path: 'opencode.exe', version: '1.19.6',
+            models: [
+              { id: 'opencode-go/glm-5.3-flash', label: 'opencode-go / glm-5.3-flash', agent: 'opencode' },
+              { id: 'opencode-go/kimi-k3', label: 'opencode-go / kimi-k3', agent: 'opencode' },
+            ],
+          },
+          {
+            kind: 'claude', available: true, path: 'claude.cmd', version: '2.1.334',
+            models: [{ id: 'claude-haiku-5-5', label: 'Haiku 5.5（快）', agent: 'claude' }],
+          },
+          {
+            kind: 'codex', available: true, path: 'codex.cmd', version: '0.173.0',
+            models: [{ id: 'gpt-6-codex', label: 'GPT-6 Codex', agent: 'codex' }],
+          },
+        ],
+        refreshModels: async () => [],
+        listTasks: async () => mockTasks,
+        createTask: async (i) => mockTasks[0],
+        cancelTask: async () => {},
+        removeTask: async () => {},
+        getEvents: async (id) => mockEvents[id] || [],
+        getDiff: async () => ({
+          taskId: 'task_1',
+          changes: [{ path: 'app.py', status: 'modified', additions: 4, deletions: 0 }],
+          commits: [],
+          unifiedDiff:
+            'diff --git a/app.py b/app.py\nindex a2565cd..967b3c7 100644\n--- a/app.py\n+++ b/app.py\n@@ -1,2 +1,6 @@\n def greet(name):\n     return \'hello \' + name\n+\n+\n+def farewell(name):\n+    return \'bye \' + name\n',
+        }),
+        mergeTask: async () => ({ ok: true, message: 'Merge made by the ort strategy.' }),
+        openPath: async () => {},
+        onTaskUpdate: () => () => {},
+        onAgentEvent: () => () => {},
+      };
+    </script>
+    <script type="module" src="/src/renderer-preview.tsx"></script>
+  </body>
+</html>

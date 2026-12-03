@@ -1,0 +1,119 @@
+/* ============================================================
+   Agent Workbench — 设计变量
+   风格：专业科技（冷灰蓝、信息密、数字等宽）
+   所有颜色 / 字号 / 间距 / 圆角都从这里取，不要在组件里写魔法数字。
+   ============================================================ */
+
+:root {
+  /* ---- 颜色：按角色，不按色相 ---- */
+  --bg: #f5f7fb;
+  --surface: #ffffff;
+  --surface-2: #eef2f9;
+  --surface-3: #e4ebf5;
+
+  --text: #0f172a;
+  --muted: #55657d;
+  /* faint 用于次要标签，仍需满足 4.5:1：对白底用 #6b7789（约 4.6:1） */
+  --faint: #6b7789;
+
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+
+  --primary: #2457f5;
+  --primary-hover: #1c46d6;
+  --primary-fg: #ffffff;
+  --primary-soft: #e8eefe;
+  /* 主色文字压在浅蓝底上时用它（--primary 在 primary-soft 上只有 4.25:1） */
+  --primary-ink: #1a44c4;
+
+  /* accent 用作文字时需 4.5:1，故取偏深的青色 */
+  --accent: #0b6e6d;
+  --accent-bright: #0f8f8e;
+
+  --success: #0d6b4c;
+  --success-soft: #e3f5ee;
+  --warning: #96530a;
+  --warning-soft: #fdf1e0;
+  --danger: #a92c39;
+  --danger-soft: #fce9eb;
+
+  /* ---- 字体 ---- */
+  --font-sans: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", system-ui,
+    -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "SF Mono", "Cascadia Mono", "JetBrains Mono", Consolas,
+    "Courier New", monospace;
+
+  /* ---- 字号阶梯（比例 ~1.2）---- */
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-base: 13px;
+  --fs-md: 15px;
+  --fs-lg: 18px;
+  --fs-xl: 22px;
+  --fs-2xl: 28px;
+
+  /* ---- 间距（4/8 倍数）---- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+
+  /* ---- 圆角 ---- */
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-full: 999px;
+
+  /* ---- 阴影 ---- */
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.1);
+  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.14);
+
+  /* ---- 布局 ---- */
+  --sidebar-w: 240px;
+  --header-h: 52px;
+
+  /* ---- 动效 ---- */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur: 180ms;
+}
+
+/* 深色模式：用亮一点的表面色区分层级，不靠阴影 */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1220;
+    --surface: #121b2c;
+    --surface-2: #1a2537;
+    --surface-3: #243147;
+
+    --text: #e8eef9;
+    --muted: #9aabc4;
+    --faint: #6b7d97;
+
+    --line: #223046;
+    --line-strong: #33445e;
+
+    --primary: #5b82ff;
+    --primary-hover: #7c9bff;
+    --primary-fg: #ffffff;
+    --primary-soft: #1b2a4d;
+    --primary-ink: #9db8ff;
+
+    --accent: #3ec6c4;
+    --accent-bright: #3ec6c4;
+
+    --success: #4ade9f;
+    --success-soft: #10301f;
+    --warning: #fbbf24;
+    --warning-soft: #33260a;
+    --danger: #ff7a86;
+    --danger-soft: #3a1418;
+
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+}

@@ -1,0 +1,198 @@
+import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron';
+import path from 'node:path';
+import type {
+  AgentInfo,
+  AgentKind,
+  CreateTaskInput,
+  ModelOption,
+  Project,
+} from '../shared/types';
+import { TaskScheduler } from './core/scheduler';
+import { ConfigStore } from './core/config';
+import { allAdapters, getAdapter } from './adapters';
+import { isGitRepo, currentBranch } from './core/git';
+
+const isDev = !app.isPackaged;
+const DEV_URL = process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:5273';
+
+let mainWindow: BrowserWindow | null = null;
+let scheduler: TaskScheduler;
+let config: ConfigStore;
+
+// 模型探测结果缓存：CLI 调用较慢，没必要每帧都跑
+const modelCache = new Map<AgentKind, ModelOption[]>();
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1000,
+    minHeight: 640,
+    backgroundColor: '#0d1117',
+    title: 'Agent Workbench',
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  if (isDev) {
+    void mainWindow.loadURL(DEV_URL);
+    mainWindow.webContents.openDevTools({ mode: 'detach' });
+  } else {
+    void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+  }
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  // 外部链接用系统浏览器打开
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+function registerIpc() {
+  // ---- 项目 ----
+  ipcMain.handle('projects:list', async (): Promise<Project[]> => {
+    const cfg = await config.load();
+    const out: Project[] = [];
+    for (const p of cfg.projectPaths) {
+      const git = await isGitRepo(p);
+      out.push({
+        id: p,
+        name: path.basename(p),
+        path: p,
+        isGit: git,
+        currentBranch: git ? await currentBranch(p) : undefined,
+      });
+    }
+    return out;
+  });
+
+  ipcMain.handle('projects:add', async (_e, projectPath: string): Promise<Project> => {
+    const cfg = await config.load();
+    const resolved = path.resolve(projectPath);
+    if (!cfg.projectPaths.includes(resolved)) {
+      await config.update({ projectPaths: [...cfg.projectPaths, resolved] });
+    }
+    const git = await isGitRepo(resolved);
+    return {
+      id: resolved,
+      name: path.basename(resolved),
+      path: resolved,
+      isGit: git,
+      currentBranch: git ? await currentBranch(resolved) : undefined,
+    };
+  });
+
+  ipcMain.handle('projects:remove', async (_e, projectPath: string) => {
+    const cfg = await config.load();
+    await config.update({
+      projectPaths: cfg.projectPaths.filter((p) => p !== projectPath),
+    });
+  });
+
+  ipcMain.handle('dialog:pickDirectory', async () => {
+    const r = await dialog.showOpenDialog(mainWindow!, {
+      properties: ['openDirectory'],
+      title: '选择项目目录',
+    });
+    return r.canceled || r.filePaths.length === 0 ? null : r.filePaths[0];
+  });
+
+  // ---- agent 探测 ----
+  ipcMain.handle('agents:detect', async (): Promise<AgentInfo[]> => {
+    const results = await Promise.all(
+      allAdapters().map(async (adapter) => {
+        const det = await adapter.detect();
+        let models: ModelOption[] = [];
+        if (det.available) {
+          const cached = modelCache.get(adapter.kind);
+          if (cached) {
+            models = cached;
+          } else {
+            models = await adapter.listModels().catch(() => []);
+            modelCache.set(adapter.kind, models);
+          }
+        }
+        return {
+          kind: adapter.kind,
+          available: det.available,
+          path: det.path,
+          version: det.version,
+          error: det.error,
+          models,
+        } satisfies AgentInfo;
+      })
+    );
+    return results;
+  });
+
+  ipcMain.handle('agents:refreshModels', async (_e, kind: AgentKind) => {
+    const adapter = getAdapter(kind);
+    const models = await adapter.listModels().catch(() => []);
+    modelCache.set(kind, models);
+    return models;
+  });
+
+  // ---- 任务 ----
+  ipcMain.handle('tasks:list', async () => scheduler.list());
+
+  ipcMain.handle('tasks:create', async (_e, input: CreateTaskInput) => scheduler.create(input));
+
+  ipcMain.handle('tasks:cancel', async (_e, id: string) => scheduler.cancel(id));
+
+  ipcMain.handle('tasks:remove', async (_e, id: string) => scheduler.remove(id));
+
+  ipcMain.handle('tasks:events', async (_e, id: string) => scheduler.getEvents(id));
+
+  ipcMain.handle('tasks:diff', async (_e, id: string) => scheduler.getDiff(id));
+
+  ipcMain.handle('tasks:merge', async (_e, id: string) => scheduler.merge(id));
+
+  ipcMain.handle('shell:openPath', async (_e, p: string) => {
+    await shell.openPath(p);
+  });
+}
+
+function wireSchedulerEvents() {
+  scheduler.on('task-update', (task) => {
+    mainWindow?.webContents.send('task:update', task);
+  });
+  scheduler.on('agent-event', (ev) => {
+    mainWindow?.webContents.send('agent:event', ev);
+  });
+  scheduler.on('task-removed', (id: string) => {
+    mainWindow?.webContents.send('task:removed', id);
+  });
+}
+
+app.whenReady().then(async () => {
+  const configDir = path.join(app.getPath('userData'));
+  config = new ConfigStore(configDir);
+
+  const cfg = await config.load();
+  scheduler = new TaskScheduler({ maxEventsPerTask: cfg.maxEventsPerTask });
+  wireSchedulerEvents();
+
+  registerIpc();
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('before-quit', async () => {
+  // 尽力取消所有在跑的任务，避免留下孤儿进程
+  if (scheduler) await scheduler.cleanupAll();
+});
