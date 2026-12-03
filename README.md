@@ -32,14 +32,24 @@ npm run dev        # 同时跑 vite 和 tsc watch，另开一个终端跑 npx el
 
 ### 只预览界面（不启动 Electron）
 
-有些环境跑不了 Electron 窗口（远程 / 无头 / 沙箱）。这时用浏览器看界面：
+有些环境跑不了 Electron 窗口（远程 / 无头 / 沙箱）。这时有两种方式：
+
+**静态预览**（mock 数据，看样式）：
 
 ```powershell
-npx vite build --config vite.preview.config.ts
+npm run preview
 # 打开 dist/preview/preview.html
 ```
 
-预览用 mock 数据，不会真的调用 CLI。
+**实机运行**（真实主进程 + 真实 CLI，浏览器里操作）：
+
+```powershell
+node host.js
+# 打开 http://127.0.0.1:5280/live.html
+```
+
+`host.js` 跑的是**同一套 TaskScheduler / TaskStore / 适配器**，只把 Electron 的 IPC
+换成了 HTTP。所以调度、持久化、状态流转都是真的，界面也是同一份代码。
 
 ---
 

@@ -220,11 +220,20 @@ button {
   display: flex;
   align-items: baseline;
   gap: var(--sp-1);
+  flex-wrap: wrap;
 }
 
-(--muted);
+.agent-ver {
+  font-size: var(--fs-xs);
+  color: var(--muted);
   font-family: var(--font-mono);
   font-weight: 400;
+  /* 版本号可能很长（如 "2.1.334 (Claude Code)"），截断而不是把名字挤断行 */
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .agent-models {

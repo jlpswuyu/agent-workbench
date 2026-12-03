@@ -89,6 +89,17 @@ export class TaskScheduler extends EventEmitter {
           task.usage.durationMs = task.finishedAt - task.startedAt;
         }
         interrupted++;
+
+        // 中断任务的改动从未统计过（那条路径只在正常收尾时走）。
+        // 这里补算一次，否则用户看到「0 个文件改动」，会误以为 agent 什么都没干，
+        // 而实际上 worktree 里可能已经有改动了。
+        if (task.worktreePath && task.baseBranch) {
+          try {
+            task.changes = await diffStat(task.worktreePath, task.baseBranch);
+          } catch {
+            task.changes = task.changes ?? [];
+          }
+        }
       }
 
       this.tasks.set(task.id, task);

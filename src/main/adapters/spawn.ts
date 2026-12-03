@@ -93,6 +93,86 @@ export function spawnCommand(
   return child as ChildProcessWithoutNullStreams;
 }
 
+/**
+ * 执行命令并返回输出（一次性，不流式）。
+ *
+ * 与 spawnCommand 的区别：这个是「跑完拿结果」，用于 --version、models 这类探测。
+ * 同样要处理 .cmd/.bat：Node 的 execFile 直接跑 .cmd 会抛 spawn EINVAL，
+ * 但 execFile 又不支持 windowsVerbatimArguments，走 cmd.exe /c 时参数里若有
+ * 空格会被 cmd 重新解析。这里对探测场景（参数都是简单标识符）是安全的。
+ */
+export async function execCommand(
+  exe: string,
+  args: string[],
+  opts?: { cwd?: string; timeout?: number }
+): Promise<{ stdout: string; stderr: string }> {
+  const lower = exe.toLowerCase();
+  const isScript = lower.endsWith('.cmd') || lower.endsWith('.bat');
+  const comSpec = process.env.ComSpec ?? 'cmd.exe';
+
+  // 用 spawn + 手动收集，而不是 execFile：这样可以复用同一个 .cmd 处理分支
+  return new Promise((resolve, reject) => {
+    const child = isScript
+      ? spawn(comSpec, ['/d', '/s', '/c', exe, ...args], {
+          cwd: opts?.cwd,
+          windowsHide: true,
+        })
+      : spawn(exe, args, {
+          cwd: opts?.cwd,
+          windowsHide: true,
+        });
+
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+
+    const timer = opts?.timeout
+      ? setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          try {
+            child.kill();
+          } catch {
+            /* ignore */
+          }
+          reject(new Error(`命令超时: ${exe} ${args.join(' ')}`));
+        }, opts.timeout)
+      : null;
+
+    child.stdout?.on('data', (c: Buffer) => (stdout += c.toString('utf8')));
+    child.stderr?.on('data', (c: Buffer) => (stderr += c.toString('utf8')));
+
+    child.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      reject(err);
+    });
+
+    child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      if (code === 0) {
+        resolve({ stdout, stderr });
+      } else {
+        reject(
+          new Error(
+            `命令失败 (exit ${code}): ${exe} ${args.join(' ')}\n${stderr.trim().slice(0, 500)}`
+          )
+        );
+      }
+    });
+
+    // 探测类命令不需要 stdin，立刻关掉防止某些 CLI 等待输入
+    try {
+      child.stdin?.end();
+    } catch {
+      /* ignore */
+    }
+  });
+}
+
 /** 把 Buffer 流切成行。 */
 export function lineSplitter(onLine: (line: string) => void): {
   push: (chunk: Buffer) => void;
