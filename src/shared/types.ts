@@ -114,6 +114,8 @@ export interface AgentInfo {
   models: ModelOption[];
   /** 探测失败原因 */
   error?: string;
+  /** 命令可用但列不出模型时的具体原因（与 error 分开，便于 UI 区分展示） */
+  modelError?: string;
 }
 
 export interface CreateTaskInput {

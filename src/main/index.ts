@@ -135,30 +135,53 @@ function registerIpc() {
   });
 
   // ---- agent 探测 ----
+  // 串行探测而不是 Promise.all 并发：三个 CLI 同时启动会互相抢 IO，
+  // opencode 又要在启动时初始化数据库，并发时容易超时。
   ipcMain.handle('agents:detect', async (): Promise<AgentInfo[]> => {
-    const results = await Promise.all(
-      allAdapters().map(async (adapter) => {
-        const det = await adapter.detect();
-        let models: ModelOption[] = [];
-        if (det.available) {
-          const cached = modelCache.get(adapter.kind);
-          if (cached) {
-            models = cached;
+    const results: AgentInfo[] = [];
+
+    for (const adapter of allAdapters()) {
+      const det = await adapter.detect();
+      let models: ModelOption[] = [];
+      let modelError: string | undefined;
+
+      if (det.available) {
+        const cached = modelCache.get(adapter.kind);
+        if (cached) {
+          models = cached;
+        } else {
+          // 用带错误信息的版本：拿不到模型时要把原因带到界面上，
+          // 否则用户只看到「0 个模型可用」，完全不知道发生了什么。
+          const detailed = adapter as {
+            listModelsDetailed?: () => Promise<{ models: ModelOption[]; error?: string }>;
+          };
+          if (typeof detailed.listModelsDetailed === 'function') {
+            const r = await detailed.listModelsDetailed();
+            models = r.models;
+            modelError = r.error;
           } else {
-            models = await adapter.listModels().catch(() => []);
-            modelCache.set(adapter.kind, models);
+            try {
+              models = await adapter.listModels();
+            } catch (err) {
+              modelError = (err as Error).message;
+              models = [];
+            }
           }
+          if (models.length > 0) modelCache.set(adapter.kind, models);
         }
-        return {
-          kind: adapter.kind,
-          available: det.available,
-          path: det.path,
-          version: det.version,
-          error: det.error,
-          models,
-        } satisfies AgentInfo;
-      })
-    );
+      }
+
+      results.push({
+        kind: adapter.kind,
+        available: det.available,
+        path: det.path,
+        version: det.version,
+        error: det.error ?? modelError,
+        models,
+        modelError,
+      } satisfies AgentInfo);
+    }
+
     return results;
   });
 

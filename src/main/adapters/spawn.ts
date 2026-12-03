@@ -73,12 +73,13 @@ export function spawnCommand(
   opts: { cwd: string; env?: NodeJS.ProcessEnv }
 ): ChildProcessWithoutNullStreams {
   const lower = exe.toLowerCase();
+  const env = cleanChildEnv(opts.env);
 
   if (lower.endsWith('.cmd') || lower.endsWith('.bat')) {
     // Node 在 Windows 上对 .cmd/.bat 会拒绝直接 spawn，必须经 cmd.exe
     const child = spawn(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', exe, ...args], {
       cwd: opts.cwd,
-      env: { ...process.env, ...opts.env },
+      env,
       windowsHide: true,
       windowsVerbatimArguments: false,
     });
@@ -87,10 +88,39 @@ export function spawnCommand(
 
   const child = spawn(exe, args, {
     cwd: opts.cwd,
-    env: { ...process.env, ...opts.env },
+    env,
     windowsHide: true,
   });
   return child as ChildProcessWithoutNullStreams;
+}
+
+/**
+ * 清理会干扰子 CLI 的环境变量。
+ *
+ * Electron 主进程启动的子进程会继承一批 Electron 专属变量，其中这几个
+ * 会破坏是基于 Node 的 CLI（如 opencode、claude）：
+ *
+ *  - ELECTRON_RUN_AS_NODE：让 electron 二进制以纯 Node 模式跑，
+ *    但更麻烦的是某些 CLI 的内部启动器看到它会改变行为
+ *  - NODE_OPTIONS：可能带上 Electron 自己的 --require 注入，
+ *    导致子进程加载不属于它的模块而崩溃
+ *  - ELECTRON_NO_ATTACH_CONSOLE / ELECTRON_FORCE_IS_PACKAGED 等同理
+ *
+ * 这里集中剔除，保证子 CLI 跑在「干净的」Node 环境里。
+ */
+export function cleanChildEnv(extra?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...extra };
+
+  for (const key of Object.keys(env)) {
+    if (key.startsWith('ELECTRON_')) delete env[key];
+    if (key === 'NODE_OPTIONS') delete env[key];
+    if (key === 'npm_config_prefix') delete env[key];
+  }
+
+  // 确保 HOME 有值：部分 CLI 用 HOME 找配置目录，Windows 上默认只有 USERPROFILE
+  if (!env.HOME && env.USERPROFILE) env.HOME = env.USERPROFILE;
+
+  return env;
 }
 
 /**
@@ -109,16 +139,19 @@ export async function execCommand(
   const lower = exe.toLowerCase();
   const isScript = lower.endsWith('.cmd') || lower.endsWith('.bat');
   const comSpec = process.env.ComSpec ?? 'cmd.exe';
+  const env = cleanChildEnv();
 
   // 用 spawn + 手动收集，而不是 execFile：这样可以复用同一个 .cmd 处理分支
   return new Promise((resolve, reject) => {
     const child = isScript
       ? spawn(comSpec, ['/d', '/s', '/c', exe, ...args], {
           cwd: opts?.cwd,
+          env,
           windowsHide: true,
         })
       : spawn(exe, args, {
           cwd: opts?.cwd,
+          env,
           windowsHide: true,
         });
 

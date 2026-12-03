@@ -136,6 +136,24 @@ button {
   line-height: 1.6;
 }
 
+.sidebar-hint {
+  padding: var(--sp-2);
+  margin-bottom: var(--sp-1);
+  border-radius: var(--r-sm);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+
+.sidebar-hint code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  padding: 0 3px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--warning) 12%, transparent);
+}
+
 .icon-btn {
   display: grid;
   place-items: center;
@@ -240,6 +258,21 @@ button {
   font-size: var(--fs-xs);
   color: var(--muted);
   margin-top: 1px;
+}
+
+.agent-error-detail {
+  margin: var(--sp-1) 0 0;
+  padding: var(--sp-1) var(--sp-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-radius: var(--r-sm);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 120px;
+  overflow-y: auto;
 }
 
 .sidebar-error {

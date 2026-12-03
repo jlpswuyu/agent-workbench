@@ -78,6 +78,13 @@ export function Sidebar({ projects, agents, onAddProject, onReload, error }: Pro
           </button>
         </div>
 
+        {agents.some((a) => a.available && a.models.length === 0) && (
+          <div className="sidebar-hint">
+            有 agent 检测到了但列不出模型。点右侧 ⟳ 重试；仍然不行就在项目目录运行{' '}
+            <code>npm run doctor</code> 查看具体原因。
+          </div>
+        )}
+
         <ul className="agent-list">
           {agents.map((a) => (
             <li key={a.kind} className={`agent-item ${a.available ? '' : 'agent-off'}`}>
@@ -91,11 +98,18 @@ export function Sidebar({ projects, agents, onAddProject, onReload, error }: Pro
                     </span>
                   )}
                 </div>
-                <div className="agent-models">
-                  {a.available
-                    ? `${a.models.length} 个模型可用`
-                    : a.error ?? '未检测到'}
+                <div className="agent-models" title={a.modelError}>
+                  {!a.available
+                    ? a.error ?? '未检测到'
+                    : a.models.length > 0
+                      ? `${a.models.length} 个模型可用`
+                      : a.modelError
+                        ? '模型列表获取失败'
+                        : '0 个模型可用'}
                 </div>
+                {a.available && a.models.length === 0 && a.modelError && (
+                  <pre className="agent-error-detail">{a.modelError}</pre>
+                )}
               </div>
             </li>
           ))}

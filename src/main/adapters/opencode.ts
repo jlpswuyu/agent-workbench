@@ -28,11 +28,21 @@ export class OpencodeAdapter implements AgentAdapter {
   }
 
   async listModels(): Promise<ModelOption[]> {
+    const result = await this.listModelsDetailed();
+    if (result.error) {
+      console.error(`[opencode] 列出模型失败: ${result.error}`);
+    }
+    return result.models;
+  }
+
+  /** 带错误信息的版本，供 UI 显示「为什么没有模型」。 */
+  async listModelsDetailed(): Promise<{ models: ModelOption[]; error?: string }> {
     const exe = this.exe ?? resolveExecutable('opencode');
-    if (!exe) return [];
+    if (!exe) return { models: [], error: 'opencode 不在 PATH 中' };
     try {
-      const { stdout } = await execCommand(exe, ['models'], { timeout: 30000 });
-      return stdout
+      // 60s：opencode 首次启动要初始化数据库，慢的机器上 token 多时可能超过 30s
+      const { stdout, stderr } = await execCommand(exe, ['models'], { timeout: 60000 });
+      const models = stdout
         .split(/\r?\n/)
         .map((l) => l.trim())
         .filter((l) => l.includes('/') && !/\s/.test(l))
@@ -47,8 +57,19 @@ export class OpencodeAdapter implements AgentAdapter {
             free,
           } as ModelOption;
         });
-    } catch {
-      return [];
+
+      if (models.length === 0) {
+        // 命令成功但没解析出任何模型：把原始输出带回去，便于判断是格式变了还是真的空
+        return {
+          models: [],
+          error: `命令成功但没有解析出模型。原始输出: ${JSON.stringify(stdout.slice(0, 300))}${
+            stderr ? ` stderr: ${stderr.slice(0, 300)}` : ''
+          }`,
+        };
+      }
+      return { models };
+    } catch (err) {
+      return { models: [], error: (err as Error).message };
     }
   }
 
